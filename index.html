@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Klinik Investasi — Buku Antrean Internal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Courier+Prime:wght@400;700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <!-- ICON RAIL (index tabs, not a full sidebar) -->
+    <aside class="rail">
+      <div class="rail-brand">
+        <div class="logo">KI</div>
+      </div>
+      <nav>
+        <button class="nav-item active" data-page="dashboard" title="Dasbor">
+          <span class="nav-glyph">⌂</span><span class="nav-cap">Dasbor</span>
+        </button>
+        <button class="nav-item" data-page="queue" title="Antrean">
+          <span class="nav-glyph">☰</span><span class="nav-cap">Antrean</span>
+        </button>
+        <button class="nav-item" data-page="monitor" title="Monitor">
+          <span class="nav-glyph">▣</span><span class="nav-cap">Monitor</span>
+        </button>
+        <button class="nav-item" data-page="history" title="Riwayat">
+          <span class="nav-glyph">✎</span><span class="nav-cap">Riwayat</span>
+        </button>
+        <button class="nav-item" data-page="report" title="Laporan">
+          <span class="nav-glyph">◈</span><span class="nav-cap">Laporan</span>
+        </button>
+      </nav>
+      <div class="rail-bottom" title="Sistem aktif"><div class="online-dot"></div></div>
+    </aside>
+
+    <main class="main">
+      <!-- SLIM MASTHEAD -->
+      <header class="masthead">
+        <div class="masthead-title">
+          <div class="eyebrow">Register Loket · Klinik Investasi, DPMPTSP Kota Surabaya</div>
+          <h2 id="pageTitle">Buku Antrean Hari Ini</h2>
+        </div>
+        <p class="masthead-sub" id="pageSubtitle">Kelola dan pantau antrean Klinik Investasi secara real-time.</p>
+        <div class="admin">
+          <div class="avatar">A</div>
+          <div>
+            <strong>Admin Klinik</strong>
+            <span>Administrator</span>
+          </div>
+        </div>
+      </header>
+
+      <section class="content">
+        <!-- DASHBOARD -->
+        <div class="page active" id="page-dashboard">
+
+          <!-- ledger tally strip, replaces the old 4-card stat grid -->
+          <div class="tally-strip">
+            <div class="tally"><strong id="statTotal">0</strong><span>Total hari ini</span></div>
+            <div class="tally-rule"></div>
+            <div class="tally"><strong id="statWaiting">0</strong><span>Menunggu</span></div>
+            <div class="tally-rule"></div>
+            <div class="tally"><strong id="statServing">0</strong><span>Dilayani</span></div>
+            <div class="tally-rule"></div>
+            <div class="tally"><strong id="statDone">0</strong><span>Selesai</span></div>
+          </div>
+
+          <!-- book spread: left page = loket counter, right page = log -->
+          <div class="book">
+            <div class="book-left">
+              <span class="label-light" id="servingLabel">Loket 5A / 5B · Sedang Dilayani</span>
+              <div class="big-number" id="currentNumber">–</div>
+              <p id="currentInfo">Belum ada antrean yang dilayani</p>
+              <div class="stamp-mark" id="servingStamp">Diproses</div>
+
+              <div class="ticket-perf-h" aria-hidden="true"></div>
+
+              <div class="next-row">
+                <span class="label-light">Berikutnya</span>
+                <strong id="nextNumber">–</strong>
+                <span id="nextInfo">Belum ada antrean</span>
+              </div>
+
+              <div class="hero-actions">
+                <button class="btn light" onclick="callNext()">Panggil Berikutnya →</button>
+                <button class="btn ghost-light" onclick="openAddModal()">+ Tambah Antrean</button>
+              </div>
+
+              <div class="book-left-inset">
+                <h4>Ringkasan Layanan</h4>
+                <div id="serviceSummary"></div>
+              </div>
+            </div>
+
+            <div class="book-spine" aria-hidden="true"></div>
+
+            <div class="book-right">
+              <div class="card-head">
+                <div>
+                  <h3>Log Antrean</h3>
+                  <p>Antrean hari ini</p>
+                </div>
+                <button class="btn primary small" onclick="openAddModal()">+ Tambah</button>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>No</th><th>Nama / Perusahaan</th><th>Layanan</th><th>Status</th><th>Aksi</th></tr>
+                  </thead>
+                  <tbody id="dashboardTable"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- QUEUE -->
+        <div class="page" id="page-queue">
+          <div class="ledger-page">
+            <div class="section-head">
+              <div>
+                <h3>Manajemen Antrean</h3>
+                <p>Tambah, panggil, dan kelola antrean internal.</p>
+              </div>
+              <button class="btn primary" onclick="openAddModal()">+ Tambah Antrean</button>
+            </div>
+
+            <div class="filter-bar">
+              <input id="queueSearch" type="search" placeholder="Cari nomor atau nama/perusahaan...">
+              <select id="queueFilter">
+                <option value="Semua">Semua Status</option>
+                <option value="Menunggu">Menunggu</option>
+                <option value="Sedang Dilayani">Sedang Dilayani</option>
+                <option value="Selesai">Selesai</option>
+                <option value="Dilewati">Dilewati</option>
+              </select>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>No</th><th>Nama / Perusahaan</th><th>Layanan</th><th>Waktu Masuk</th><th>Status</th><th>Aksi</th></tr>
+                </thead>
+                <tbody id="queueTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- MONITOR -->
+        <div class="page" id="page-monitor">
+          <div class="monitor-layout">
+            <div class="monitor-screen">
+              <div class="monitor-header">
+                <div class="brand-mini"><div class="logo">KI</div><div><b>Klinik Investasi</b><span>DPMPTSP Kota Surabaya</span></div></div>
+                <div class="clock" id="clock">--:--:-- WIB</div>
+              </div>
+              <div class="monitor-main">
+                <span>Nomor Sedang Dilayani</span>
+                <strong id="monitorNumber">–</strong>
+                <p id="monitorService">Belum ada antrean</p>
+                <div class="monitor-loket" id="monitorLoket">Loket 5A / 5B</div>
+              </div>
+              <div class="monitor-next">
+                <span>Antrean Berikutnya</span>
+                <div id="monitorNextList"></div>
+              </div>
+              <div class="monitor-footer">Harap memperhatikan nomor antrean Anda. Terima kasih.</div>
+            </div>
+
+            <div class="monitor-side">
+              <h3>Monitoring Internal</h3>
+              <p>Halaman ini dapat ditampilkan pada monitor/TV ruang tunggu atau dibuka oleh staf dan mahasiswa magang.</p>
+              <div class="info-box">
+                <span>Update terakhir</span>
+                <strong id="lastUpdate">-</strong>
+              </div>
+              <div class="info-box">
+                <span>Status sistem</span>
+                <strong class="green" id="systemStatusText">● Memeriksa koneksi…</strong>
+              </div>
+              <div class="info-box">
+                <span>Sumber data</span>
+                <strong id="dataSourceText">-</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- HISTORY -->
+        <div class="page" id="page-history">
+          <div class="ledger-page">
+            <div class="section-head">
+              <div>
+                <h3>Riwayat Antrean</h3>
+                <p>Rekap antrean berdasarkan tanggal pelayanan.</p>
+              </div>
+              <div class="history-tools">
+                <label for="historyDate" class="sr-only">Pilih tanggal</label>
+                <input id="historyDate" type="date">
+                <button class="btn secondary small" id="historyAllBtn" type="button">Semua Tanggal</button>
+              </div>
+            </div>
+            <div class="history-date-label" id="historyDateLabel">-</div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>No</th><th>Nama / Perusahaan</th><th>Layanan</th><th>Waktu Masuk</th><th>Waktu Selesai</th><th>Status</th></tr>
+                </thead>
+                <tbody id="historyTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- REPORT -->
+        <div class="page" id="page-report">
+          <div class="ledger-page">
+            <div class="section-head">
+              <div>
+                <h3>Laporan &amp; Statistik</h3>
+                <p>Ringkasan aktivitas antrean hari ini.</p>
+              </div>
+            </div>
+
+            <div class="tally-strip report-tally">
+              <div class="tally"><strong id="reportTotal">0</strong><span>Total antrean</span></div>
+              <div class="tally-rule"></div>
+              <div class="tally"><strong id="reportPB">0</strong><span>PB</span></div>
+              <div class="tally-rule"></div>
+              <div class="tally"><strong id="reportDasar">0</strong><span>Perizinan Dasar</span></div>
+              <div class="tally-rule"></div>
+              <div class="tally"><strong id="reportUMKU">0</strong><span>PB-UMKU</span></div>
+            </div>
+
+            <div class="report-grid">
+              <div>
+                <h4>Distribusi Layanan</h4>
+                <div id="reportBars"></div>
+              </div>
+              <div>
+                <h4>Status Antrean</h4>
+                <div id="reportStatus"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: styled as a registration slip -->
+  <div class="modal" id="modal">
+    <div class="modal-card">
+      <div class="slip-punch" aria-hidden="true"><i></i><i></i></div>
+      <div class="modal-head">
+        <div><h3>Tambah Antrean</h3><p>Input antrean pemohon yang datang ke Klinik Investasi.</p></div>
+        <button class="close" onclick="closeAddModal()">×</button>
+      </div>
+      <form id="addForm">
+        <label>Nama / Perusahaan</label>
+        <input id="formCompany" required placeholder="Contoh: PT Maju Bersama">
+
+        <label>Jenis Layanan</label>
+        <select id="formService" required>
+          <option value="">Pilih layanan</option>
+          <option value="Perizinan Berusaha (PB)">Perizinan Berusaha (PB)</option>
+          <option value="Perizinan Dasar">Perizinan Dasar</option>
+          <option value="PB-UMKU">PB-UMKU</option>
+        </select>
+
+        <label>Loket</label>
+        <select id="formLoket">
+          <option value="5A">Loket 5A</option>
+          <option value="5B">Loket 5B</option>
+        </select>
+
+        <div class="modal-actions">
+          <button type="button" class="btn secondary" onclick="closeAddModal()">Batal</button>
+          <button type="submit" class="btn primary">Simpan Antrean</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
