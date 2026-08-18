@@ -40,7 +40,7 @@
       <!-- SLIM MASTHEAD -->
       <header class="masthead">
         <div class="masthead-title">
-          <div class="eyebrow">Register Loket · Klinik Investasi, DPMPTSP Kota Surabaya</div>
+          <div class="eyebrow">Register Antrean · Klinik Investasi, DPMPTSP Kota Surabaya</div>
           <h2 id="pageTitle">Buku Antrean Hari Ini</h2>
         </div>
         <p class="masthead-sub" id="pageSubtitle">Kelola dan pantau antrean Klinik Investasi secara real-time.</p>
@@ -71,7 +71,7 @@
           <!-- book spread: left page = loket counter, right page = log -->
           <div class="book">
             <div class="book-left">
-              <span class="label-light" id="servingLabel">Loket 5A / 5B · Sedang Dilayani</span>
+              <span class="label-light" id="servingLabel">Nomor Terakhir Dipanggil</span>
               <div class="big-number" id="currentNumber">–</div>
               <p id="currentInfo">Belum ada antrean yang dilayani</p>
               <div class="stamp-mark" id="servingStamp">Diproses</div>
@@ -90,7 +90,7 @@
               </div>
 
               <div class="book-left-inset">
-                <h4>Ringkasan Layanan</h4>
+                <h4>Ringkasan Antrean</h4>
                 <div id="serviceSummary"></div>
               </div>
             </div>
@@ -108,7 +108,7 @@
               <div class="table-wrap">
                 <table>
                   <thead>
-                    <tr><th>No</th><th>Nama / Perusahaan</th><th>Layanan</th><th>Status</th><th>Aksi</th></tr>
+                    <tr><th>No</th><th>Nama / Perusahaan</th><th>Keterangan</th><th>Status</th><th>Aksi</th></tr>
                   </thead>
                   <tbody id="dashboardTable"></tbody>
                 </table>
@@ -142,7 +142,7 @@
             <div class="table-wrap">
               <table>
                 <thead>
-                  <tr><th>No</th><th>Nama / Perusahaan</th><th>Layanan</th><th>Waktu Masuk</th><th>Status</th><th>Aksi</th></tr>
+                  <tr><th>No</th><th>Nama / Perusahaan</th><th>Keterangan</th><th>Waktu Masuk</th><th>Status</th><th>Aksi</th></tr>
                 </thead>
                 <tbody id="queueTable"></tbody>
               </table>
@@ -159,13 +159,13 @@
                 <div class="clock" id="clock">--:--:-- WIB</div>
               </div>
               <div class="monitor-main">
-                <span>Nomor Sedang Dilayani</span>
+                <span>Nomor Terakhir Dipanggil</span>
                 <strong id="monitorNumber">–</strong>
                 <p id="monitorService">Belum ada antrean</p>
-                <div class="monitor-loket" id="monitorLoket">Loket 5A / 5B</div>
+                <div class="monitor-loket" id="monitorLoket">Antrean Umum</div>
               </div>
               <div class="monitor-next">
-                <span>Antrean Berikutnya</span>
+                <span>Antrean Berikutnya (gabungan 5A &amp; 5B)</span>
                 <div id="monitorNextList"></div>
               </div>
               <div class="monitor-footer">Harap memperhatikan nomor antrean Anda. Terima kasih.</div>
@@ -196,19 +196,13 @@
             <div class="section-head">
               <div>
                 <h3>Riwayat Antrean</h3>
-                <p>Rekap antrean berdasarkan tanggal pelayanan.</p>
-              </div>
-              <div class="history-tools">
-                <label for="historyDate" class="sr-only">Pilih tanggal</label>
-                <input id="historyDate" type="date">
-                <button class="btn secondary small" id="historyAllBtn" type="button">Semua Tanggal</button>
+                <p>Rekap antrean yang sudah selesai atau dilewati.</p>
               </div>
             </div>
-            <div class="history-date-label" id="historyDateLabel">-</div>
             <div class="table-wrap">
               <table>
                 <thead>
-                  <tr><th>No</th><th>Nama / Perusahaan</th><th>Layanan</th><th>Waktu Masuk</th><th>Waktu Selesai</th><th>Status</th></tr>
+                  <tr><th>No</th><th>Nama / Perusahaan</th><th>Keterangan</th><th>Waktu Masuk</th><th>Waktu Selesai</th><th>Status</th></tr>
                 </thead>
                 <tbody id="historyTable"></tbody>
               </table>
@@ -229,16 +223,16 @@
             <div class="tally-strip report-tally">
               <div class="tally"><strong id="reportTotal">0</strong><span>Total antrean</span></div>
               <div class="tally-rule"></div>
-              <div class="tally"><strong id="reportPB">0</strong><span>PB</span></div>
+              <div class="tally"><strong id="reportPB">0</strong><span>Nomor 5A</span></div>
               <div class="tally-rule"></div>
-              <div class="tally"><strong id="reportDasar">0</strong><span>Perizinan Dasar</span></div>
+              <div class="tally"><strong id="reportDasar">0</strong><span>Nomor 5B</span></div>
               <div class="tally-rule"></div>
-              <div class="tally"><strong id="reportUMKU">0</strong><span>PB-UMKU</span></div>
+              <div class="tally"><strong id="reportUMKU">0</strong><span>Menunggu</span></div>
             </div>
 
             <div class="report-grid">
               <div>
-                <h4>Distribusi Layanan</h4>
+                <h4>Ringkasan Antrean</h4>
                 <div id="reportBars"></div>
               </div>
               <div>
@@ -261,22 +255,17 @@
         <button class="close" onclick="closeAddModal()">×</button>
       </div>
       <form id="addForm">
+        <label>Kode Antrean</label>
+        <select id="formPrefix" required>
+          <option value="5A">5A — Perizinan</option>
+          <option value="5B">5B — LKPM</option>
+        </select>
+
         <label>Nama / Perusahaan</label>
         <input id="formCompany" required placeholder="Contoh: PT Maju Bersama">
 
-        <label>Jenis Layanan</label>
-        <select id="formService" required>
-          <option value="">Pilih layanan</option>
-          <option value="Perizinan Berusaha (PB)">Perizinan Berusaha (PB)</option>
-          <option value="Perizinan Dasar">Perizinan Dasar</option>
-          <option value="PB-UMKU">PB-UMKU</option>
-        </select>
-
-        <label>Loket</label>
-        <select id="formLoket">
-          <option value="5A">Loket 5A</option>
-          <option value="5B">Loket 5B</option>
-        </select>
+        <label>Keterangan (opsional)</label>
+        <input id="formNote" placeholder="Contoh: konsultasi perizinan">
 
         <div class="modal-actions">
           <button type="button" class="btn secondary" onclick="closeAddModal()">Batal</button>

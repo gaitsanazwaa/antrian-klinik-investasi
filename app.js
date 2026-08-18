@@ -1,79 +1,80 @@
+const STORAGE_KEY = "klinik-investasi-antrian-v5";
 const DB_PATH = "klinik-investasi-antrian";
-const PREFIXES = ["5A", "5B"];
-const TIME_ZONE = "Asia/Jakarta";
 
 let data = [];
-let historyDays = {};
+let counterA = 0;
+let counterB = 0;
+let lastCalled = "";
 let db = null;
-let activeDateKey = todayKey();
-let historyDateKey = activeDateKey;
-let historyAllDates = false;
+let realtimeMode = false;
+let todayKey = getDateKey();
 
 const pageMeta = {
   dashboard: ["Buku Antrean Hari Ini", "Kelola dan pantau antrean Klinik Investasi secara real-time."],
-  queue: ["Manajemen Antrean", "Tambah, panggil, dan kelola antrean internal."],
+  queue: ["Manajemen Antrean", "Tambah dan panggil antrean internal."],
   monitor: ["Monitoring Antrean", "Tampilan nomor antrean yang sedang berjalan."],
-  history: ["Riwayat Antrean", "Rekap antrean berdasarkan tanggal pelayanan."],
+  history: ["Riwayat Antrean", "Rekap antrean berdasarkan tanggal."],
   report: ["Laporan & Statistik", "Ringkasan aktivitas antrean hari ini."]
 };
 
-function todayKey() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-  }).format(new Date());
+function getDateKey(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
-function formatDateLabel(key) {
-  if (!key) return "Semua tanggal";
-  const d = new Date(`${key}T00:00:00+07:00`);
-  return new Intl.DateTimeFormat("id-ID", {
-    timeZone: TIME_ZONE,
-    weekday: "long",
-    day: "2-digit",
-    month: "long",
-    year: "numeric"
-  }).format(d);
+function dateLabel(date = new Date()) {
+  return date.toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" });
 }
 
-function formatTime(date = new Date()) {
-  return new Intl.DateTimeFormat("id-ID", {
-    timeZone: TIME_ZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit"
-  }).format(date);
+function dayPath() { return `${DB_PATH}/days/${todayKey}`; }
+function cacheKey() { return `${STORAGE_KEY}-${todayKey}`; }
+
+function cacheLocally() {
+  localStorage.setItem(cacheKey(), JSON.stringify({ data, counterA, counterB, lastCalled }));
 }
 
-function formatShortTime(date = new Date()) {
-  return new Intl.DateTimeFormat("id-ID", {
-    timeZone: TIME_ZONE,
-    hour: "2-digit",
-    minute: "2-digit"
-  }).format(date);
+function loadLocal() {
+  const saved = JSON.parse(localStorage.getItem(cacheKey()) || "null");
+  if (saved && Array.isArray(saved.data)) {
+    data = saved.data;
+    counterA = Number(saved.counterA) || maxPrefixNumber("5A");
+    counterB = Number(saved.counterB) || maxPrefixNumber("5B");
+    lastCalled = saved.lastCalled || maxCalledNumber();
+    return;
+  }
+  data = [];
+  counterA = 0;
+  counterB = 0;
+  lastCalled = "";
 }
 
-function prefixOf(number) { return number.slice(0, 2); }
-
-function queueForDay(dayKey) {
-  const raw = historyDays?.[dayKey]?.queue || {};
-  return Object.values(raw).sort((a, b) => {
-    const ta = Number(a.createdAt || 0);
-    const tb = Number(b.createdAt || 0);
-    return ta - tb || String(a.number).localeCompare(String(b.number));
-  });
+function maxPrefixNumber(prefix) {
+  return data.reduce((max, q) => {
+    const match = String(q.number || "").match(new RegExp(`^${prefix}(\\d+)$`, "i"));
+    return match ? Math.max(max, Number(match[1])) : max;
+  }, 0);
 }
 
-function getCurrent() {
-  return data.find(x => x.status === "Sedang Dilayani") || null;
+function maxCalledNumber() {
+  const called = data.filter(q => q.called === true || ["Sedang Dilayani", "Selesai"].includes(q.status));
+  called.sort((a, b) => Number(b.calledAtTs || 0) - Number(a.calledAtTs || 0));
+  return called[0]?.number || "";
 }
 
-function getWaiting() {
-  return data.filter(x => x.status === "Menunggu").sort((a, b) => {
-    return Number(a.createdAt || 0) - Number(b.createdAt || 0);
-  });
+function setConnectionUI() {
+  const status = document.getElementById("systemStatusText");
+  const source = document.getElementById("dataSourceText");
+  if (status) {
+    status.textContent = realtimeMode ? "● Sinkron Real-time" : "● Mode Lokal";
+    status.className = realtimeMode ? "green" : "amber";
+  }
+  if (source) source.textContent = realtimeMode ? "Firebase Realtime Database" : "Penyimpanan browser (perangkat ini saja)";
+}
+
+function formatTime() {
+  return new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
 }
 
 function statusClass(status) {
@@ -81,6 +82,14 @@ function statusClass(status) {
   if (status === "Sedang Dilayani") return "serving";
   if (status === "Selesai") return "done";
   return "skipped";
+}
+
+function stampHit() {
+  const stamp = document.getElementById("servingStamp");
+  if (!stamp) return;
+  stamp.classList.remove("hit");
+  void stamp.offsetWidth;
+  stamp.classList.add("show", "hit");
 }
 
 function showToast(message) {
@@ -95,93 +104,33 @@ function showToast(message) {
   setTimeout(() => toast.classList.remove("show"), 2200);
 }
 
-function stampHit() {
-  const stamp = document.getElementById("servingStamp");
-  if (!stamp) return;
-  stamp.classList.remove("hit");
-  void stamp.offsetWidth;
-  stamp.classList.add("show", "hit");
-}
-
-function setConnectionUI(online = false) {
-  const status = document.getElementById("systemStatusText");
-  const source = document.getElementById("dataSourceText");
-  if (status) {
-    status.textContent = online ? "● Sinkron Real-time" : "● Menghubungkan…";
-    status.className = online ? "green" : "amber";
-  }
-  if (source) source.textContent = online ? "Firebase Realtime Database" : "Menunggu koneksi Firebase";
-}
-
-function requireFirebaseConfig() {
-  const cfg = window.FIREBASE_CONFIG;
-  if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith("ISI_")) {
-    throw new Error("Firebase belum dikonfigurasi. Isi firebase-config.js sebelum deploy.");
-  }
-  if (!cfg.databaseURL) {
-    throw new Error("databaseURL Firebase belum diisi.");
-  }
-  return cfg;
-}
-
-function dayRef(dayKey = activeDateKey) {
-  return db.ref(`${DB_PATH}/days/${dayKey}`);
-}
-
-async function nextNumber(prefix) {
-  const counterRef = db.ref(`${DB_PATH}/days/${activeDateKey}/counters/${prefix}`);
-  const result = await counterRef.transaction(curr => (curr || 0) + 1);
-  if (!result.committed) throw new Error("Gagal membuat nomor antrean.");
-  return prefix + String(result.snapshot.val()).padStart(3, "0");
-}
-
-function subscribeRealtime() {
-  const rootRef = db.ref(`${DB_PATH}/days`);
-
-  rootRef.on("value", snapshot => {
-    historyDays = snapshot.val() || {};
-    data = queueForDay(activeDateKey);
-    setConnectionUI(true);
-    render();
-  }, error => {
-    console.error(error);
-    setConnectionUI(false);
-    showToast("Koneksi Firebase bermasalah. Cek konfigurasi dan Rules.");
-  });
-
-  db.ref(".info/connected").on("value", snap => {
-    setConnectionUI(snap.val() === true);
+function sortData() {
+  data.sort((a, b) => {
+    const at = Number(a.createdAtTs || 0);
+    const bt = Number(b.createdAtTs || 0);
+    if (at !== bt) return at - bt;
+    return String(a.id).localeCompare(String(b.id));
   });
 }
 
-async function initData() {
-  try {
-    const cfg = requireFirebaseConfig();
-    if (typeof firebase === "undefined") throw new Error("Firebase SDK tidak termuat.");
-    firebase.initializeApp(cfg);
-    db = firebase.database();
-    setConnectionUI(false);
-    subscribeRealtime();
-  } catch (err) {
-    console.error(err);
-    setConnectionUI(false);
-    document.body.classList.add("firebase-error");
-    showFatalError(err.message);
+function persistItem(item) {
+  cacheLocally();
+  if (realtimeMode && item) return db.ref(`${dayPath()}/queue/${item.id}`).set(item);
+}
+
+function persistMeta() {
+  cacheLocally();
+  if (realtimeMode) {
+    return Promise.all([
+      db.ref(`${dayPath()}/counters/5A`).set(counterA),
+      db.ref(`${dayPath()}/counters/5B`).set(counterB),
+      db.ref(`${dayPath()}/lastCalled`).set(lastCalled || ""),
+    ]);
   }
 }
-
-function showFatalError(message) {
-  const box = document.createElement("div");
-  box.className = "fatal-error";
-  box.innerHTML = `<strong>Firebase belum siap</strong><span>${message}</span>`;
-  document.body.appendChild(box);
-}
-
-/* ============================================================
-   RENDER
-   ============================================================ */
 
 function render() {
+  sortData();
   renderStats();
   renderCurrent();
   renderDashboardTable();
@@ -190,12 +139,8 @@ function render() {
   renderServices();
   renderMonitor();
   renderReport();
-  const lastUpdate = document.getElementById("lastUpdate");
-  if (lastUpdate) lastUpdate.textContent = formatTime();
-  const title = document.getElementById("pageTitle");
-  if (title && document.querySelector(".nav-item.active")?.dataset.page === "dashboard") {
-    title.textContent = `Buku Antrean ${formatDateLabel(activeDateKey)}`;
-  }
+  const update = document.getElementById("lastUpdate");
+  if (update) update.textContent = new Date().toLocaleTimeString("id-ID");
 }
 
 function renderStats() {
@@ -205,24 +150,26 @@ function renderStats() {
   document.getElementById("statDone").textContent = data.filter(x => x.status === "Selesai").length;
 }
 
+function getWaiting() {
+  return data.filter(x => x.status === "Menunggu").slice().sort((a, b) => Number(a.createdAtTs || 0) - Number(b.createdAtTs || 0));
+}
+
+function getCurrent() {
+  return data.find(x => String(x.number) === String(lastCalled)) || null;
+}
+
 function renderCurrent() {
+  const waiting = getWaiting();
+  const next = waiting[0];
   const current = getCurrent();
-  const next = getWaiting()[0];
-
-  document.getElementById("currentNumber").textContent = current ? current.number : "-";
-  document.getElementById("currentInfo").textContent = current
-    ? `${current.service} • ${current.company}`
-    : "Belum ada antrean yang dilayani";
-  document.getElementById("nextNumber").textContent = next ? next.number : "-";
-  document.getElementById("nextInfo").textContent = next
-    ? `${next.company} • ${next.service}`
-    : "Belum ada antrean";
-
+  document.getElementById("currentNumber").textContent = lastCalled || "–";
+  document.getElementById("currentInfo").textContent = current?.company || (lastCalled ? "Nomor terakhir yang dipanggil" : "Belum ada antrean yang dipanggil");
+  document.getElementById("nextNumber").textContent = next ? next.number : "–";
+  document.getElementById("nextInfo").textContent = next ? (next.company || "Antrean berikutnya") : "Tidak ada antrean berikutnya";
   const stamp = document.getElementById("servingStamp");
-  if (stamp) stamp.classList.toggle("show", !!current);
-
+  if (stamp) stamp.classList.toggle("show", !!lastCalled);
   const label = document.getElementById("servingLabel");
-  if (label) label.textContent = `${current ? current.loket : "Loket 5A / 5B"} · Sedang Dilayani`;
+  if (label) label.textContent = "Nomor Terakhir Dipanggil";
 }
 
 function actionButtons(q) {
@@ -233,7 +180,7 @@ function actionButtons(q) {
     </div>`;
   }
   if (q.status === "Sedang Dilayani") {
-    return `<button class="action-btn action-done" onclick="finishQueue('${q.id}')">Selesaikan</button>`;
+    return `<span class="action-note">Sudah Dipanggil</span>`;
   }
   return "-";
 }
@@ -244,8 +191,8 @@ function renderDashboardTable() {
   tbody.innerHTML = active.length ? active.map(q => `
     <tr>
       <td><span class="queue-code">${q.number}</span></td>
-      <td>${escapeHtml(q.company)}</td>
-      <td>${escapeHtml(q.service)}</td>
+      <td>${q.company || "-"}</td>
+      <td>${q.note || "-"}</td>
       <td><span class="status ${statusClass(q.status)}">${q.status}</span></td>
       <td>${actionButtons(q)}</td>
     </tr>`).join("") : `<tr><td colspan="5" class="empty">Tidak ada antrean aktif.</td></tr>`;
@@ -255,18 +202,15 @@ function renderQueueTable() {
   const tbody = document.getElementById("queueTable");
   const search = (document.getElementById("queueSearch")?.value || "").toLowerCase();
   const filter = document.getElementById("queueFilter")?.value || "Semua";
-
   const rows = data.filter(q => {
-    const matchesSearch = q.number.toLowerCase().includes(search) || q.company.toLowerCase().includes(search);
-    const matchesFilter = filter === "Semua" || q.status === filter;
-    return matchesSearch && matchesFilter;
+    const haystack = `${q.number} ${q.company || ""} ${q.note || ""}`.toLowerCase();
+    return haystack.includes(search) && (filter === "Semua" || q.status === filter);
   });
-
   tbody.innerHTML = rows.length ? rows.map(q => `
     <tr>
       <td><span class="queue-code">${q.number}</span></td>
-      <td>${escapeHtml(q.company)}</td>
-      <td>${escapeHtml(q.service)}</td>
+      <td>${q.company || "-"}</td>
+      <td>${q.note || "-"}</td>
       <td>${q.created}</td>
       <td><span class="status ${statusClass(q.status)}">${q.status}</span></td>
       <td>${actionButtons(q)}</td>
@@ -275,177 +219,132 @@ function renderQueueTable() {
 
 function renderHistory() {
   const tbody = document.getElementById("historyTable");
-  if (!tbody) return;
-
-  let rows = [];
-  if (historyAllDates) {
-    Object.entries(historyDays).forEach(([dayKey, day]) => {
-      queueForDay(dayKey).filter(q => ["Selesai", "Dilewati"].includes(q.status)).forEach(q => {
-        rows.push({...q, dateKey: dayKey});
-      });
-    });
-    rows.sort((a, b) => Number(b.finishedAt || b.createdAt || 0) - Number(a.finishedAt || a.createdAt || 0));
-  } else {
-    rows = queueForDay(historyDateKey)
-      .filter(q => ["Selesai", "Dilewati"].includes(q.status))
-      .reverse()
-      .map(q => ({...q, dateKey: historyDateKey}));
-  }
-
-  const label = document.getElementById("historyDateLabel");
-  if (label) label.textContent = historyAllDates ? "Menampilkan seluruh riwayat" : formatDateLabel(historyDateKey);
-
+  const rows = data.filter(x => ["Selesai", "Dilewati"].includes(x.status)).slice().reverse();
   tbody.innerHTML = rows.length ? rows.map(q => `
     <tr>
       <td><span class="queue-code">${q.number}</span></td>
-      <td>${escapeHtml(q.company)}</td>
-      <td>${escapeHtml(q.service)}</td>
-      <td>${q.created || "-"}</td>
+      <td>${q.company || "-"}</td>
+      <td>${q.note || "-"}</td>
+      <td>${q.created}</td>
       <td>${q.finished || "-"}</td>
       <td><span class="status ${statusClass(q.status)}">${q.status}</span></td>
-    </tr>`).join("") : `<tr><td colspan="6" class="empty">Belum ada riwayat untuk tanggal ini.</td></tr>`;
+    </tr>`).join("") : `<tr><td colspan="6" class="empty">Belum ada riwayat.</td></tr>`;
 }
 
 function renderServices() {
-  const services = ["Perizinan Berusaha (PB)", "Perizinan Dasar", "PB-UMKU"];
-  const colors = ["#1970d8", "#4c8edb", "#6ea7dc"];
-  const waiting = getWaiting();
-  const totalWaiting = waiting.length || 1;
-
-  document.getElementById("serviceSummary").innerHTML = services.map((s, i) => {
-    const count = waiting.filter(q => q.service === s).length;
-    const pct = Math.round(count / totalWaiting * 100);
-    return `<div class="service-row">
-      <div class="top"><span>${s}</span><b>${count}</b></div>
-      <small>${count} antrean menunggu</small>
-      <div class="progress"><i style="width:${pct}%;background:${colors[i]}"></i></div>
-    </div>`;
-  }).join("");
+  const waiting = getWaiting().length;
+  const total = data.length || 1;
+  const pct = Math.round(waiting / total * 100);
+  const el = document.getElementById("serviceSummary");
+  if (!el) return;
+  el.innerHTML = `<div class="service-row">
+    <div class="top"><span>Satu antrean gabungan</span><b>${waiting}</b></div>
+    <small>${waiting} antrean masih menunggu</small>
+    <div class="progress"><i style="width:${pct}%"></i></div>
+  </div>`;
 }
 
 function renderMonitor() {
-  const current = getCurrent();
   const waiting = getWaiting();
-  document.getElementById("monitorNumber").textContent = current ? current.number : "-";
-  document.getElementById("monitorService").textContent = current
-    ? `${current.service} • ${current.company}`
-    : "Belum ada antrean yang dilayani";
+  const current = getCurrent();
+  document.getElementById("monitorNumber").textContent = lastCalled || "–";
+  document.getElementById("monitorService").textContent = current?.company || (lastCalled ? "Nomor terakhir yang dipanggil" : "Belum ada antrean");
   const loketEl = document.getElementById("monitorLoket");
-  if (loketEl) loketEl.textContent = current ? current.loket : "Loket 5A / 5B";
-  document.getElementById("monitorNextList").innerHTML = waiting.slice(0, 5).map(q =>
-    `<div class="next-pill">${q.number}</div>`
-  ).join("") || `<span style="opacity:.55;font-size:11px">Tidak ada antrean berikutnya</span>`;
+  if (loketEl) loketEl.textContent = "Klinik Investasi";
+  document.getElementById("monitorNextList").innerHTML = waiting.slice(0, 5).map(q => `<div class="next-pill">${q.number}</div>`).join("") || `<span style="opacity:.55;font-size:11px">Tidak ada antrean berikutnya</span>`;
 }
 
 function renderReport() {
   const total = data.length;
-  const services = {
-    "Perizinan Berusaha (PB)": data.filter(q => q.service === "Perizinan Berusaha (PB)").length,
-    "Perizinan Dasar": data.filter(q => q.service === "Perizinan Dasar").length,
-    "PB-UMKU": data.filter(q => q.service === "PB-UMKU").length
-  };
+  const totalEl = document.getElementById("reportTotal");
+  if (totalEl) totalEl.textContent = total;
+  const pb = document.getElementById("reportPB");
+  const dasar = document.getElementById("reportDasar");
+  const umku = document.getElementById("reportUMKU");
+  if (pb) { pb.textContent = data.filter(q => String(q.number).startsWith("5A")).length; }
+  if (dasar) { dasar.textContent = data.filter(q => String(q.number).startsWith("5B")).length; }
+  if (umku) { umku.textContent = data.filter(q => q.status === "Menunggu").length; }
 
-  document.getElementById("reportTotal").textContent = total;
-  document.getElementById("reportPB").textContent = services["Perizinan Berusaha (PB)"];
-  document.getElementById("reportDasar").textContent = services["Perizinan Dasar"];
-  document.getElementById("reportUMKU").textContent = services["PB-UMKU"];
-
-  const max = Math.max(...Object.values(services), 1);
-  document.getElementById("reportBars").innerHTML = Object.entries(services).map(([name, count]) =>
-    `<div class="bar-item"><div class="bar-top"><span>${name}</span><b>${count}</b></div><div class="bar-track"><i style="width:${count / max * 100}%"></i></div></div>`
-  ).join("");
+  const bars = document.getElementById("reportBars");
+  if (bars) bars.innerHTML = `<div class="bar-item"><div class="bar-top"><span>Semua Nomor (5A & 5B)</span><b>${total}</b></div><div class="bar-track"><i style="width:${total ? 100 : 0}%"></i></div></div>`;
 
   const statuses = ["Menunggu", "Sedang Dilayani", "Selesai", "Dilewati"];
-  document.getElementById("reportStatus").innerHTML = statuses.map(s => {
+  const statusEl = document.getElementById("reportStatus");
+  if (statusEl) statusEl.innerHTML = statuses.map(s => {
     const count = data.filter(q => q.status === s).length;
     const pct = total ? Math.round(count / total * 100) : 0;
     return `<div class="service-row"><div class="top"><span>${s}</span><b>${count}</b></div><small>${pct}% dari total antrean</small></div>`;
   }).join("");
 }
 
-/* ============================================================
-   REAL-TIME ACTIONS
-   ============================================================ */
+async function addQueue() {
+  const company = document.getElementById("formCompany").value.trim();
+  const note = document.getElementById("formNote").value.trim();
+  const prefix = document.getElementById("formPrefix")?.value || "5A";
+  const createdAtTs = Date.now();
 
-async function callNext() {
-  if (!db) return showToast("Firebase belum tersambung.");
-  const queueRef = dayRef().child("queue");
-
-  try {
-    const result = await queueRef.transaction(queueObj => {
-      if (!queueObj) return queueObj;
-      const rows = Object.entries(queueObj).map(([id, q]) => ({id, ...q}));
-      if (rows.some(q => q.status === "Sedang Dilayani")) return;
-      const next = rows.filter(q => q.status === "Menunggu")
-        .sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0))[0];
-      if (!next) return;
-      queueObj[next.id].status = "Sedang Dilayani";
-      queueObj[next.id].calledAt = formatShortTime();
-      queueObj[next.id].calledAtTs = Date.now();
-      return queueObj;
-    });
-
-    if (!result.committed) return showToast("Tidak ada antrean yang dapat dipanggil.");
-    stampHit();
-  } catch (err) {
-    console.error(err);
-    showToast("Gagal memanggil antrean.");
+  if (!realtimeMode) {
+    if (prefix === "5A") counterA += 1; else counterB += 1;
+    const seq = prefix === "5A" ? counterA : counterB;
+    const item = {
+      id: `local-${createdAtTs}-${Math.random().toString(36).slice(2, 8)}`,
+      number: `${prefix}${String(seq).padStart(3, "0")}`,
+      prefix, seq, company, note, service: "Antrean Gabungan", status: "Menunggu", created: formatTime(), createdAtTs, finished: "", called: false
+    };
+    data.push(item); sortData(); cacheLocally(); render(); closeAddModal(); showToast(`Antrean ${item.number} berhasil ditambahkan.`); return;
   }
+
+  const counterRef = db.ref(`${dayPath()}/counters/${prefix}`);
+  const result = await counterRef.transaction(curr => (Number(curr) || 0) + 1);
+  if (!result.committed) throw new Error("Nomor antrean gagal dibuat.");
+  const seq = Number(result.snapshot.val());
+  if (prefix === "5A") counterA = seq; else counterB = seq;
+  const number = `${prefix}${String(seq).padStart(3, "0")}`;
+  const id = db.ref(`${dayPath()}/queue`).push().key;
+  const item = { id, number, prefix, seq, company, note, service: "Antrean Gabungan", status: "Menunggu", created: formatTime(), createdAtTs, finished: "", called: false };
+  await db.ref(`${dayPath()}/queue/${id}`).set(item);
+  cacheLocally(); render(); closeAddModal(); showToast(`Antrean ${number} berhasil ditambahkan.`);
 }
 
-async function callSpecific(id) {
-  if (!db) return showToast("Firebase belum tersambung.");
-  const current = getCurrent();
-  if (current) return showToast(`Selesaikan ${current.number} terlebih dahulu.`);
+async function callNext() {
+  const next = getWaiting()[0];
+  if (!next) { showToast("Tidak ada antrean yang menunggu."); return; }
+  await callSpecific(next.id, true);
+}
 
-  try {
-    const ref = dayRef().child("queue").child(id);
-    const result = await ref.transaction(q => {
-      if (!q || q.status !== "Menunggu") return;
-      q.status = "Sedang Dilayani";
-      q.calledAt = formatShortTime();
-      q.calledAtTs = Date.now();
-      return q;
-    });
-    if (result.committed) stampHit();
-  } catch (err) {
-    console.error(err);
-    showToast("Gagal memanggil antrean.");
+async function callSpecific(id, fromNext = false) {
+  const q = data.find(x => String(x.id) === String(id));
+  if (!q || q.status !== "Menunggu") return;
+  const now = formatTime();
+  const calledAtTs = Date.now();
+  q.status = "Sedang Dilayani";
+  q.called = true;
+  q.calledAt = now;
+  q.calledAtTs = calledAtTs;
+  lastCalled = q.number;
+
+  if (realtimeMode) {
+    await Promise.all([
+      db.ref(`${dayPath()}/queue/${q.id}`).set(q),
+      db.ref(`${dayPath()}/lastCalled`).set(lastCalled),
+      db.ref(`${dayPath()}/lastCalledAt`).set(now)
+    ]);
   }
+  cacheLocally(); render(); stampHit(); showToast(`Nomor ${q.number} dipanggil.`);
 }
 
 async function finishQueue(id) {
-  if (!db) return showToast("Firebase belum tersambung.");
-  const ref = dayRef().child("queue").child(id);
-  try {
-    await ref.transaction(q => {
-      if (!q || q.status !== "Sedang Dilayani") return;
-      q.status = "Selesai";
-      q.finished = formatShortTime();
-      q.finishedAt = Date.now();
-      return q;
-    });
-  } catch (err) {
-    console.error(err);
-    showToast("Gagal menyelesaikan antrean.");
-  }
+  const q = data.find(x => String(x.id) === String(id));
+  if (!q) return;
+  q.status = "Selesai"; q.finished = formatTime();
+  await persistItem(q); render(); showToast(`${q.number} selesai.`);
 }
 
 async function skipQueue(id) {
-  if (!db) return showToast("Firebase belum tersambung.");
-  const ref = dayRef().child("queue").child(id);
-  try {
-    await ref.transaction(q => {
-      if (!q || q.status !== "Menunggu") return;
-      q.status = "Dilewati";
-      q.finished = formatShortTime();
-      q.finishedAt = Date.now();
-      return q;
-    });
-  } catch (err) {
-    console.error(err);
-    showToast("Gagal melewati antrean.");
-  }
+  const q = data.find(x => String(x.id) === String(id));
+  if (!q) return;
+  q.status = "Dilewati"; q.finished = formatTime();
+  await persistItem(q); render(); showToast(`${q.number} dilewati.`);
 }
 
 function openAddModal() {
@@ -458,41 +357,67 @@ function closeAddModal() {
   document.getElementById("addForm").reset();
 }
 
-async function addQueue(e) {
-  e.preventDefault();
-  if (!db) return showToast("Firebase belum tersambung.");
-
-  const company = document.getElementById("formCompany").value.trim();
-  const service = document.getElementById("formService").value;
-  const loketValue = document.getElementById("formLoket").value;
-  if (!company || !service) return;
-
-  try {
-    const number = await nextNumber(loketValue);
-    const ref = dayRef().child("queue").push();
-    const newItem = {
-      id: ref.key,
-      number,
-      company,
-      service,
-      loket: "Loket " + loketValue,
-      status: "Menunggu",
-      created: formatShortTime(),
-      createdAt: Date.now(),
-      dateKey: activeDateKey,
-      finished: ""
-    };
-
-    await ref.set(newItem);
-    closeAddModal();
-    showToast(`Antrean ${number} berhasil ditambahkan.`);
-  } catch (err) {
-    console.error(err);
-    showToast("Gagal menambahkan antrean.");
-  }
+function normalizeIncoming(val) {
+  if (!val) return;
+  const rows = Object.values(val.queue || {});
+  data = rows;
+  sortData();
+  counterA = Number(val.counters?.["5A"]) || maxPrefixNumber("5A");
+  counterB = Number(val.counters?.["5B"]) || maxPrefixNumber("5B");
+  lastCalled = val.lastCalled || maxCalledNumber();
+  cacheLocally(); render();
 }
 
-document.getElementById("addForm").addEventListener("submit", addQueue);
+function initRealtime() {
+  db.ref(dayPath()).on("value", snap => {
+    const val = snap.val();
+    if (val) normalizeIncoming(val);
+    else { data = []; counterA = 0; counterB = 0; lastCalled = ""; cacheLocally(); render(); }
+  });
+}
+
+function initLocalOnly() {
+  window.addEventListener("storage", e => {
+    if (e.key !== cacheKey()) return;
+    loadLocal(); render();
+  });
+}
+
+async function switchDay() {
+  todayKey = getDateKey();
+  loadLocal();
+  if (realtimeMode) {
+    db.ref(dayPath()).once("value").then(snap => {
+      if (snap.exists()) normalizeIncoming(snap.val());
+      else { data = []; counterA = 0; counterB = 0; lastCalled = ""; render(); }
+    });
+  } else render();
+  updateDateUI();
+}
+
+function updateDateUI() {
+  document.querySelectorAll("[data-today]").forEach(el => el.textContent = dateLabel());
+}
+
+function initData() {
+  todayKey = getDateKey();
+  loadLocal();
+  const cfg = window.FIREBASE_CONFIG;
+  const configured = cfg && cfg.apiKey && !String(cfg.apiKey).startsWith("ISI_");
+  if (configured && typeof firebase !== "undefined") {
+    try {
+      if (!firebase.apps.length) firebase.initializeApp(cfg);
+      db = firebase.database(); realtimeMode = true;
+    } catch (err) { console.warn("Firebase gagal diinisialisasi, memakai mode lokal.", err); realtimeMode = false; }
+  }
+  setConnectionUI(); updateDateUI(); render();
+  if (realtimeMode) initRealtime(); else initLocalOnly();
+}
+
+document.getElementById("addForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  try { await addQueue(); } catch (err) { console.error(err); showToast("Gagal menyimpan antrean."); }
+});
 
 document.querySelectorAll(".nav-item").forEach(btn => {
   btn.addEventListener("click", () => {
@@ -510,38 +435,10 @@ document.querySelectorAll(".nav-item").forEach(btn => {
 document.getElementById("queueSearch").addEventListener("input", renderQueueTable);
 document.getElementById("queueFilter").addEventListener("change", renderQueueTable);
 
-document.getElementById("historyDate").value = activeDateKey;
-document.getElementById("historyDate").addEventListener("change", e => {
-  historyDateKey = e.target.value || activeDateKey;
-  historyAllDates = false;
-  renderHistory();
-});
-document.getElementById("historyAllBtn").addEventListener("click", () => {
-  historyAllDates = true;
-  renderHistory();
-});
-
 setInterval(() => {
   const clock = document.getElementById("clock");
-  if (clock) clock.textContent = `${formatTime()} WIB`;
-
-  const today = todayKey();
-  if (today !== activeDateKey) {
-    // The site crossed midnight: start a fresh queue automatically.
-    activeDateKey = today;
-    data = queueForDay(activeDateKey);
-    historyDateKey = activeDateKey;
-    historyAllDates = false;
-    const input = document.getElementById("historyDate");
-    if (input) input.value = activeDateKey;
-    render();
-  }
+  if (clock) clock.textContent = new Date().toLocaleTimeString("id-ID") + " WIB";
+  if (getDateKey() !== todayKey) switchDay();
 }, 1000);
-
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>'"]/g, ch => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;"
-  }[ch]));
-}
 
 initData();

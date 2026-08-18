@@ -1,7 +1,3 @@
-/**
- * Firebase configuration — Klinik Investasi Queue
- * REAL-TIME ONLY: Firebase Realtime Database is the source of truth.
- */
 window.FIREBASE_CONFIG = {
   apiKey: "AIzaSyCSGSsT7JvPg-06w_60cFWjzzIK3LS2DSg",
   authDomain: "antrian-klinik-investasi.firebaseapp.com",

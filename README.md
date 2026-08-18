@@ -1,40 +1,20 @@
-# Sistem Antrian Internal Klinik Investasi — Real-time
+# Sistem Antrian Internal Klinik Investasi
 
-Versi deployable yang menggunakan Firebase Realtime Database sebagai satu-satunya sumber data. Tidak ada mode lokal/localStorage sebagai sumber data.
+Versi simple real-time untuk kebutuhan internal Klinik Investasi DPMPTSP Kota Surabaya.
+
+## Konsep
+- Satu antrean umum: 001, 002, 003, dst.
+- Tidak ada petugas/loket/seri 5A-5B.
+- Tombol "Panggil Berikutnya" selalu mengambil nomor menunggu berikutnya.
+- Nomor berikutnya tidak menunggu nomor sebelumnya selesai.
+- Beberapa nomor dapat berstatus "Sedang Dilayani" secara bersamaan.
+- Data otomatis dipisahkan berdasarkan tanggal, sehingga setiap hari mulai lagi dari 001 dan history hari sebelumnya tetap tersimpan.
+- Firebase Realtime Database menjadi sumber data bersama antar perangkat.
 
 ## Firebase
-Project: antrian-klinik-investasi
-Database: https://antrian-klinik-investasi-default-rtdb.firebaseio.com
+Konfigurasi Firebase sudah diarahkan ke project `antrian-klinik-investasi`.
+Database path harian berbentuk:
+`klinik-investasi-antrian/days/YYYY-MM-DD`
 
-## Struktur data
-Data antrean dipisahkan otomatis berdasarkan tanggal WIB:
-
-klinik-investasi-antrian/
-  days/
-    YYYY-MM-DD/
-      counters/
-        5A: number
-        5B: number
-      queue/
-        <id>/...
-
-Nomor 5A dan 5B otomatis kembali mulai dari 001 pada tanggal baru. Riwayat tanggal sebelumnya tetap tersimpan.
-
-## Fitur real-time
-- Tambah antrean
-- Panggil berikutnya
-- Panggil antrean tertentu
-- Selesaikan / lewati antrean
-- Monitoring nomor berjalan
-- Sinkronisasi otomatis antar laptop/HP/TV
-- History berdasarkan tanggal atau seluruh tanggal
-- Laporan statistik harian
-
-## Cara menjalankan
-Buka `index.html` melalui web server/static hosting. Jangan mengandalkan file:// untuk deployment produksi.
-
-## Deploy
-Folder `klinik-source` dapat di-deploy ke Vercel/Netlify/Firebase Hosting sebagai static site. Untuk Vercel, `vercel.json` sudah disediakan.
-
-## Penting — Security Rules
-Versi ini tidak memakai login. Jika Realtime Database memakai rules terbuka agar aplikasi bisa langsung dipakai, siapa pun yang mengetahui endpoint database secara teknis dapat membaca/menulis data. Untuk pemakaian kantor, tahap berikutnya sebaiknya menambahkan Firebase Authentication dan rules berbasis pengguna sebelum sistem dianggap aman untuk produksi.
+## Deployment
+Project ini adalah static HTML/CSS/JS dan siap dideploy ke Vercel. Jika repository GitHub sudah terhubung ke Vercel, cukup push file versi ini ke branch production; Vercel akan membuat deployment baru pada URL yang sama.
