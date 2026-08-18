@@ -63,7 +63,7 @@ function maxCalledNumber() {
   // lama yang mungkin masih tersimpan di Firebase.
   const called = data.filter(q =>
     q.called === true ||
-    ["Sedang Dilayani", "Selesai"].includes(q.status)
+    q.status === "Selesai"
   );
   called.sort((a, b) => {
     const at = Number(a.calledAtTs || 0);
@@ -270,7 +270,7 @@ async function clearTodayQueue() {
 
 function renderDashboardTable() {
   const tbody = document.getElementById("dashboardTable");
-  const active = data.filter(x => ["Menunggu", "Sedang Dilayani"].includes(x.status));
+  const active = data.filter(x => x.status === "Menunggu");
   tbody.innerHTML = active.length ? active.map(q => `
     <tr>
       <td><span class="queue-code">${q.number}</span></td>
@@ -351,7 +351,7 @@ function renderReport() {
   const bars = document.getElementById("reportBars");
   if (bars) bars.innerHTML = `<div class="bar-item"><div class="bar-top"><span>Semua Nomor (5A & 5B)</span><b>${total}</b></div><div class="bar-track"><i style="width:${total ? 100 : 0}%"></i></div></div>`;
 
-  const statuses = ["Menunggu", "Sedang Dilayani", "Selesai", "Dilewati"];
+  const statuses = ["Menunggu", "Selesai", "Dilewati"];
   const statusEl = document.getElementById("reportStatus");
   if (statusEl) statusEl.innerHTML = statuses.map(s => {
     const count = data.filter(q => q.status === s).length;
@@ -400,10 +400,14 @@ async function callSpecific(id, fromNext = false) {
   if (!q || q.status !== "Menunggu") return;
   const now = formatTime();
   const calledAtTs = Date.now();
-  q.status = "Sedang Dilayani";
+  // Setelah nomor dipanggil, langsung dianggap SELESAI.
+  // Tidak ada status "Sedang Dilayani" sehingga tombol Panggil Berikutnya
+  // bisa terus digunakan tanpa menunggu nomor sebelumnya selesai.
+  q.status = "Selesai";
   q.called = true;
   q.calledAt = now;
   q.calledAtTs = calledAtTs;
+  q.finished = now;
   lastCalled = q.number;
 
   if (realtimeMode) {

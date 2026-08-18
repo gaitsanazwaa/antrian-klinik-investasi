@@ -24,3 +24,7 @@ Project ini adalah static HTML/CSS/JS dan siap dideploy ke Vercel. Jika reposito
 - Hapus antrean yang masih Menunggu.
 - Antrean yang sudah dipanggil tetap dipertahankan agar riwayat tidak rusak.
 - Penghapusan tersinkron real-time ke Firebase.
+
+
+## Status antrean
+Nomor yang dipanggil langsung berstatus **Selesai**. Sistem tidak menggunakan status Sedang Dilayani, sehingga tombol Panggil Berikutnya dapat terus digunakan tanpa menunggu nomor sebelumnya.
