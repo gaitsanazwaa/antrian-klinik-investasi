@@ -41,7 +41,7 @@ function loadLocal() {
     data = saved.data;
     counterA = Number(saved.counterA) || maxPrefixNumber("5A");
     counterB = Number(saved.counterB) || maxPrefixNumber("5B");
-    lastCalled = saved.lastCalled || maxCalledNumber();
+    lastCalled = getLatestCalledNumber(saved.lastCalled || "");
     return;
   }
   data = [];
@@ -58,9 +58,28 @@ function maxPrefixNumber(prefix) {
 }
 
 function maxCalledNumber() {
-  const called = data.filter(q => q.called === true || ["Sedang Dilayani", "Selesai"].includes(q.status));
-  called.sort((a, b) => Number(b.calledAtTs || 0) - Number(a.calledAtTs || 0));
+  // Sumber kebenaran untuk "nomor terakhir dipanggil" adalah antrean
+  // yang memiliki waktu pemanggilan paling baru, bukan nilai lastCalled
+  // lama yang mungkin masih tersimpan di Firebase.
+  const called = data.filter(q =>
+    q.called === true ||
+    ["Sedang Dilayani", "Selesai"].includes(q.status)
+  );
+  called.sort((a, b) => {
+    const at = Number(a.calledAtTs || 0);
+    const bt = Number(b.calledAtTs || 0);
+    if (at !== bt) return bt - at;
+    return Number(b.createdAtTs || 0) - Number(a.createdAtTs || 0);
+  });
   return called[0]?.number || "";
+}
+
+function getLatestCalledNumber(firebaseLastCalled = "") {
+  // Utamakan data antrean yang benar-benar punya calledAtTs terbaru.
+  // lastCalled hanya dipakai sebagai fallback untuk data lama yang belum
+  // mempunyai metadata waktu pemanggilan.
+  const fromQueue = maxCalledNumber();
+  return fromQueue || firebaseLastCalled || "";
 }
 
 function setConnectionUI() {
@@ -175,14 +194,78 @@ function renderCurrent() {
 function actionButtons(q) {
   if (q.status === "Menunggu") {
     return `<div class="action-row">
-      <button class="action-btn action-call" onclick="callSpecific('${q.id}')">Panggil</button>
-      <button class="action-btn action-skip" onclick="skipQueue('${q.id}')">Lewati</button>
+      <button class="action-btn action-call" onclick="callSpecific(\'${q.id}\')">Panggil</button>
+      <button class="action-btn action-skip" onclick="skipQueue(\'${q.id}\')">Lewati</button>
+      <button class="action-btn action-delete" onclick="deleteQueue(\'${q.id}\')">Hapus</button>
     </div>`;
   }
-  if (q.status === "Sedang Dilayani") {
-    return `<span class="action-note">Sudah Dipanggil</span>`;
+  // Nomor yang sudah dipanggil tetap bisa dihapus dari data hari ini jika
+  // merupakan data percobaan. Penghapusan tidak mengulang nomor karena counter
+  // tetap disimpan dan tidak pernah diturunkan.
+  return `<div class="action-row">
+    <button class="action-btn action-delete" onclick="deleteQueue(\'${q.id}\')">Hapus</button>
+  </div>`;
+}
+
+async function deleteQueue(id) {
+  const q = data.find(x => String(x.id) === String(id));
+  if (!q) return;
+
+  const ok = window.confirm(`Hapus antrean ${q.number}?\nData ini akan dihapus dari daftar hari ini.`);
+  if (!ok) return;
+
+  try {
+    if (realtimeMode) {
+      await db.ref(`${dayPath()}/queue/${q.id}`).remove();
+    }
+
+    data = data.filter(x => String(x.id) !== String(id));
+
+    // Jika nomor yang dihapus adalah nomor terakhir yang dipanggil, cari
+    // nomor terakhir yang masih tersimpan sebagai fallback.
+    if (String(lastCalled) === String(q.number)) {
+      lastCalled = maxCalledNumber();
+      if (realtimeMode) {
+        await db.ref(`${dayPath()}/lastCalled`).set(lastCalled || "");
+      }
+    }
+
+    cacheLocally();
+    render();
+    showToast(`Antrean ${q.number} berhasil dihapus.`);
+  } catch (err) {
+    console.error(err);
+    showToast("Gagal menghapus antrean.");
   }
-  return "-";
+}
+
+async function clearTodayQueue() {
+  if (!data.length) {
+    showToast("Belum ada data antrean hari ini.");
+    return;
+  }
+
+  const ok = window.confirm(
+    `Hapus SEMUA ${data.length} antrean hari ini?\n\nData antrean hari ini akan dibersihkan dan nomor berikutnya dimulai dari 001 lagi.`
+  );
+  if (!ok) return;
+
+  try {
+    if (realtimeMode) {
+      await db.ref(dayPath()).remove();
+    }
+
+    data = [];
+    counterA = 0;
+    counterB = 0;
+    lastCalled = "";
+    cacheLocally();
+    render();
+    showToast("Semua antrean hari ini berhasil dibersihkan.");
+  } catch (err) {
+    console.error(err);
+    showToast("Gagal membersihkan antrean hari ini.");
+  }
 }
 
 function renderDashboardTable() {
@@ -327,7 +410,7 @@ async function callSpecific(id, fromNext = false) {
     await Promise.all([
       db.ref(`${dayPath()}/queue/${q.id}`).set(q),
       db.ref(`${dayPath()}/lastCalled`).set(lastCalled),
-      db.ref(`${dayPath()}/lastCalledAt`).set(now)
+      db.ref(`${dayPath()}/lastCalledAt`).set(calledAtTs)
     ]);
   }
   cacheLocally(); render(); stampHit(); showToast(`Nomor ${q.number} dipanggil.`);
@@ -364,7 +447,9 @@ function normalizeIncoming(val) {
   sortData();
   counterA = Number(val.counters?.["5A"]) || maxPrefixNumber("5A");
   counterB = Number(val.counters?.["5B"]) || maxPrefixNumber("5B");
-  lastCalled = val.lastCalled || maxCalledNumber();
+  // Jangan terjebak oleh lastCalled lama (misalnya masih 12).
+  // Hitung ulang dari antrean yang statusnya sudah dipanggil.
+  lastCalled = getLatestCalledNumber(val.lastCalled || "");
   cacheLocally(); render();
 }
 

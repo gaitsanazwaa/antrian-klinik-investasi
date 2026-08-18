@@ -18,3 +18,9 @@ Database path harian berbentuk:
 
 ## Deployment
 Project ini adalah static HTML/CSS/JS dan siap dideploy ke Vercel. Jika repository GitHub sudah terhubung ke Vercel, cukup push file versi ini ke branch production; Vercel akan membuat deployment baru pada URL yang sama.
+
+
+## Fitur terbaru
+- Hapus antrean yang masih Menunggu.
+- Antrean yang sudah dipanggil tetap dipertahankan agar riwayat tidak rusak.
+- Penghapusan tersinkron real-time ke Firebase.

@@ -376,3 +376,25 @@ input:focus,select:focus{border-color:var(--brass)}
 }
 
 .action-note{display:inline-block;padding:7px 9px;border-radius:4px;background:#F1F1EE;color:#777; font-size:9px;font-weight:700;letter-spacing:.2px;white-space:nowrap}
+
+/* Tombol hapus antrean */
+.action-delete {
+  border-color: #c9b8a8;
+  color: #7b4f35;
+  background: #fffaf6;
+}
+.action-delete:hover {
+  background: #f5e8dc;
+  border-color: #b99a82;
+}
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+
+.section-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn.danger-outline{border:1px solid #b96f5b;background:#fff8f4;color:#8a3f2c}
+.btn.danger-outline:hover{background:#f7e5df;border-color:#9e5844}
