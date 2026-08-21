@@ -1,30 +1,18 @@
-# Sistem Antrian Internal Klinik Investasi
+# Antrian Klinik Investasi — Single Page
 
-Versi simple real-time untuk kebutuhan internal Klinik Investasi DPMPTSP Kota Surabaya.
+Versi sederhana: satu halaman monitor sekaligus kontrol internal.
 
-## Konsep
-- Satu antrean umum: 001, 002, 003, dst.
-- Tidak ada petugas/loket/seri 5A-5B.
-- Tombol "Panggil Berikutnya" selalu mengambil nomor menunggu berikutnya.
-- Nomor berikutnya tidak menunggu nomor sebelumnya selesai.
-- Beberapa nomor dapat berstatus "Sedang Dilayani" secara bersamaan.
-- Data otomatis dipisahkan berdasarkan tanggal, sehingga setiap hari mulai lagi dari 001 dan history hari sebelumnya tetap tersimpan.
-- Firebase Realtime Database menjadi sumber data bersama antar perangkat.
-
-## Firebase
-Konfigurasi Firebase sudah diarahkan ke project `antrian-klinik-investasi`.
-Database path harian berbentuk:
-`klinik-investasi-antrian/days/YYYY-MM-DD`
-
-## Deployment
-Project ini adalah static HTML/CSS/JS dan siap dideploy ke Vercel. Jika repository GitHub sudah terhubung ke Vercel, cukup push file versi ini ke branch production; Vercel akan membuat deployment baru pada URL yang sama.
+- Nomor otomatis 001–200
+- Satu antrean
+- Tombol Panggil Berikutnya
+- Tombol Kembali 1 Nomor untuk membatalkan panggilan terakhir jika terpencet dua kali
+- Nomor yang dipanggil langsung berstatus Selesai
+- Real-time Firebase Realtime Database
+- Reset antrean per hari
+- Tidak ada dashboard/monitor terpisah, nama perusahaan, atau tambah nomor manual
 
 
-## Fitur terbaru
-- Hapus antrean yang masih Menunggu.
-- Antrean yang sudah dipanggil tetap dipertahankan agar riwayat tidak rusak.
-- Penghapusan tersinkron real-time ke Firebase.
-
-
-## Status antrean
-Nomor yang dipanggil langsung berstatus **Selesai**. Sistem tidak menggunakan status Sedang Dilayani, sehingga tombol Panggil Berikutnya dapat terus digunakan tanpa menunggu nomor sebelumnya.
+## Pembaruan desain v3
+- Tipografi diganti ke DM Sans, Manrope, dan Space Mono.
+- Spacing, hierarchy, border, shadow, dan responsive layout dirapikan.
+- Struktur dan fungsi antrean/Firebase tetap dipertahankan.
